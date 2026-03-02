@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+
+import argparse
+import pandas as pd
+import sys
+import transformer_lens.utils as utils
+from transformer_lens.hook_points import (
+    HookPoint,
+)  # Hooking utilities
+from transformer_lens import HookedTransformer, FactoredMatrix
+from transformer_lens.utils import tokenize_and_concatenate
+import os
+import transformer_lens.loading_from_pretrained as tlens_info
+from sae_lens import (StandardTrainingSAEConfig,
+                      BatchTopKTrainingSAEConfig, 
+                      LanguageModelSAERunnerConfig, 
+                      LanguageModelSAETrainingRunner,
+                      LoggingConfig, 
+                      SAE,
+                      StandardSAE)
+import torch.nn.functional as F
+import torch
+from datasets import Dataset
+from tqdm import tqdm
+import json
+
+
+
+def load_csv(file_path):
+    try:
+        df = pd.read_csv(file_path)
+        return df
+    except FileNotFoundError:
+        print(f"Error: File '{file_path}' not found.")
+        sys.exit(1)
+    except pd.errors.EmptyDataError:
+        print("Error: The file is empty.")
+        sys.exit(1)
+    except pd.errors.ParserError:
+        print("Error: The file is not a valid CSV.")
+        sys.exit(1)
+    except Exception as e:
+        print(f"Unexpected error: {e}")
+        sys.exit(1)
+
+DEFAULT_MODEL = "EleutherAI/pythia-14m"
+
+def updateProgDesc(pbar, desc):
+    pbar.set_description(desc)
+    pbar.update(1)
+
+def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
+
+    with open(config_path, "r") as f:
+        config = json.load(f)
+
+    total_training_steps = config["total_training_steps"]
+    batch_size = config["batch_size"]
+    expansion_factor = config["expansion_factor"]
+    lr_warm_up_steps = config["lr_warm_up_steps"]
+    n_checkpoints = config["n_checkpoints"]
+    dataset_path = config["dataset_path"]
+    layer = config["layer"]
+    model_name = config["model_name"]
+    
+    hook_name = f"blocks.{layer}.hook_resid_post"
+    lr_decay_steps = total_training_steps // 5  # 20% of training
+    # l1_warm_up_steps = total_training_steps // 20  # 5% of training
+    total_training_tokens = total_training_steps * batch_size
+
+    if model_name not in tlens_info.OFFICIAL_MODEL_NAMES:
+        valid_models = ", ".join([item for item in tlens_info.OFFICIAL_MODEL_NAMES if item.startswith("EleutherAI/pythia")])
+        raise ValueError(
+            f"Invalid model name: '{model_name}'.\n"
+            f"Valid model names are:\n{valid_models}"
+        )
+    pbar = tqdm(total=4, desc="Fetching model") 
+
+    device = utils.get_device()
+    model = HookedTransformer.from_pretrained(model_name, device=device) # roughly 100m params per minute
+    n_layers = model.cfg.n_layers
+    assert layer < n_layers, f"Model only has {n_layers} layers, cannot get layer {layer}"
+
+    updateProgDesc(pbar, "Configuring model")
+
+    sae_cfg = BatchTopKTrainingSAEConfig(
+            d_in=model.cfg.d_model,  # the width of the mlp output.
+            d_sae=expansion_factor  * model.cfg.d_model,  # the width of the SAE. Larger will result in better stats but slower training.
+            apply_b_dec_to_input=False,  # We won't apply the decoder weights to the input.
+            normalize_activations="expected_average_only_in",
+        )
+    # TODO: Update this as needed
+    
+        # Converting tokens
+        # tokens = model.to_tokens(data)   # shape: [batch, seq_len]
+        # dataset = Dataset.from_dict({"text": data})
+
+        # dataset.save_to_disk("my_dataset")
+        
+        # token_dataset = tokenize_and_concatenate(
+        #     dataset=dataset,  # type: ignore
+        #     tokenizer=model.tokenizer,  # type: ignore
+        #     streaming=True,
+        #     max_length=1024#model.tokenizer.model_max_length, # based on longest text we have
+        # )
+    # Set up config
+    cfg = LanguageModelSAERunnerConfig(
+        model_name=model_name,
+        hook_name=hook_name,
+        dataset_path=dataset_path,  # language dataset on Huggingface.
+        is_dataset_tokenized=False, # Assume untokenized
+        streaming=True,  # we could pre-download the token dataset if it was small.
+        # dataset_trust_remote_code=True,
+        # SAE Parameters
+        sae=sae_cfg,
+        # Training Parameters
+        lr=5e-5,  # lower the better, we'll go fairly high to speed up the tutorial.
+        adam_beta1=0.9,  # adam params (default, but once upon a time we experimented with these.)
+        adam_beta2=0.999,
+        lr_scheduler_name="constant",  # constant learning rate with warmup. Could be better schedules out there.
+        lr_warm_up_steps=lr_warm_up_steps,  # this can help avoid too many dead features initially.
+        lr_decay_steps=lr_decay_steps,  # this will help us avoid overfitting.
+        train_batch_size_tokens=batch_size,
+        context_size=512,  # will control the lenght of the prompts we feed to the model. Larger is better but slower. so for the tutorial we'll use a short one.
+        # Activation Store Parameters
+        n_batches_in_buffer=64,  # controls how many activations we store / shuffle.
+        training_tokens=total_training_tokens,  # 100 million tokens is quite a few, but we want to see good stats. Get a coffee, come back.
+        store_batch_size_prompts=16,
+        # Resampling protocol
+        feature_sampling_window=1000,  # this controls our reporting of feature sparsity stats
+        dead_feature_window=1000,  # would effect resampling or ghost grads if we were using it.
+        dead_feature_threshold=1e-4,  # would effect resampling or ghost grads if we were using it.
+        #wandb
+        logger=LoggingConfig(
+            log_to_wandb=False,  # always use wandb unless you are just testing code.
+            wandb_project="sae_lens_train",
+            wandb_log_frequency=30,
+            eval_every_n_wandb_logs=20,
+        ),
+        # Misc
+        device=device,
+        seed=42,
+        n_checkpoints=n_checkpoints,
+        checkpoint_path="checkpoints",
+        dtype="float32",
+    )
+
+    updateProgDesc(pbar, "Training")
+    # train model    
+    sae = LanguageModelSAETrainingRunner(cfg).run()
+
+    updateProgDesc(pbar, "Saving Model")
+
+    sae.save_model(output_name)
+
+    updateProgDesc(pbar, "Done")
+
+    pbar.clear()
+    pbar.close()
+    
+
+
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Train an SAE")
+    parser.add_argument(
+        "--config",
+        "-c",
+        type=str,
+        default="sae_training_config.json",
+        help=f"Config File name"
+    )
+    parser.add_argument(
+        "--output",
+        "-o",
+        type=str,
+        default="my_sae",
+        help=f"Output folder name for the sae"
+    )
+
+    args = parser.parse_args()
+    trainSAE(config_path = args.config, output_name = args.output)
