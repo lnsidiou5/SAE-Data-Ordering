@@ -20,7 +20,7 @@ from sae_lens import (StandardTrainingSAEConfig,
                       StandardSAE)
 import torch.nn.functional as F
 import torch
-from datasets import Dataset
+from datasets import Dataset, load_dataset
 from tqdm import tqdm
 import json
 
@@ -45,9 +45,9 @@ def load_csv(file_path):
 
 DEFAULT_MODEL = "EleutherAI/pythia-14m"
 
-def updateProgDesc(pbar, desc):
+def updateProgDesc(pbar, desc, amount = 1):
     pbar.set_description(desc)
-    pbar.update(1)
+    pbar.update(amount)
 
 def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
 
@@ -59,7 +59,9 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
     expansion_factor = config["expansion_factor"]
     lr_warm_up_steps = config["lr_warm_up_steps"]
     n_checkpoints = config["n_checkpoints"]
-    dataset_path = config["dataset_path"]
+    dataset_1 = config["dataset_1"]
+    dataset_2 = config["dataset_2"]
+    mix_datasets = config["mix_datasets"]
     layer = config["layer"]
     model_name = config["model_name"]
     k = config["k"]
@@ -75,9 +77,11 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
             f"Invalid model name: '{model_name}'.\n"
             f"Valid model names are:\n{valid_models}"
         )
-    pbar = tqdm(total=4, desc="Fetching model") 
 
-    device = utils.get_device()
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu") # utils.get_device()
+    print("Using device: ", device)
+    pbar = tqdm(total=5, desc="Fetching model") 
+
     model = HookedTransformer.from_pretrained(model_name, device=device) # roughly 100m params per minute
     n_layers = model.cfg.n_layers
     assert layer < n_layers, f"Model only has {n_layers} layers, cannot get layer {layer}"
@@ -91,26 +95,13 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
             normalize_activations="expected_average_only_in",
             k=k,
         )
-    # TODO: Update this as needed
     
-        # Converting tokens
-        # tokens = model.to_tokens(data)   # shape: [batch, seq_len]
-        # dataset = Dataset.from_dict({"text": data})
-
-        # dataset.save_to_disk("my_dataset")
-        
-        # token_dataset = tokenize_and_concatenate(
-        #     dataset=dataset,  # type: ignore
-        #     tokenizer=model.tokenizer,  # type: ignore
-        #     streaming=True,
-        #     max_length=1024#model.tokenizer.model_max_length, # based on longest text we have
-        # )
     # Set up config
     cfg = LanguageModelSAERunnerConfig(
         model_name=model_name,
         hook_name=hook_name,
-        dataset_path=dataset_path,  # language dataset on Huggingface.
-        is_dataset_tokenized=False, # Assume untokenized
+        dataset_path="",  # language dataset on Huggingface.
+        is_dataset_tokenized=True, # Assume untokenized
         streaming=True,  # we could pre-download the token dataset if it was small.
         # dataset_trust_remote_code=True,
         # SAE Parameters
@@ -147,9 +138,69 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
         dtype="float32",
     )
 
-    updateProgDesc(pbar, "Training")
-    # train model    
-    sae = LanguageModelSAETrainingRunner(cfg).run()
+    updateProgDesc(pbar, "Loading and Tokenizing Data")
+    if mix_datasets:
+        agg_dataset_loader = load_dataset(
+            "parquet",
+            data_files=[dataset_1, dataset_2],
+            split="train"
+        )
+        agg_dataset_loader = agg_dataset_loader.remove_columns("split")
+        # mix together
+        agg_dataset_loader = agg_dataset_loader.shuffle(seed=42)
+        for i in range(5):
+            print(agg_dataset_loader[i])
+        agg_token_dataset = tokenize_and_concatenate(
+            dataset=agg_dataset_loader,  # type: ignore
+            tokenizer=model.tokenizer,  # type: ignore
+            streaming=True,
+            max_length=cfg.context_size,
+            add_bos_token=cfg.prepend_bos,
+        )
+        updateProgDesc(pbar, "Training Mixed")
+        sae = LanguageModelSAETrainingRunner(cfg, override_dataset=agg_token_dataset).run()
+        del agg_dataset_loader
+    else:
+        # train model
+        dataset_1_loader = load_dataset(
+            "parquet",
+            data_files=dataset_1,
+            split="train"
+        ).remove_columns("split")
+        dataset_1_loader = dataset_1_loader.shuffle(seed=42)
+        # Pre-tokenize to run faster
+        dataset_1_tokens = tokenize_and_concatenate(
+            dataset=dataset_1_loader,  # type: ignore
+            tokenizer=model.tokenizer,  # type: ignore
+            streaming=True,
+            max_length=cfg.context_size,
+            add_bos_token=cfg.prepend_bos,
+        )
+        
+        updateProgDesc(pbar, "Training Part 1", 0.3)
+        sae = LanguageModelSAETrainingRunner(cfg, override_dataset=dataset_1_tokens).run()
+
+        del dataset_1_loader # free memory
+        updateProgDesc(pbar, "Tokenizing Part 2", 0.3)
+
+        dataset_2_loader = load_dataset(
+            "parquet",
+            data_files=dataset_2,
+            split="train"
+        ).remove_columns("split")
+        dataset_2_loader = dataset_2_loader.shuffle(seed=42)
+        dataset_2_tokens = tokenize_and_concatenate(
+            dataset=dataset_2_loader,  # type: ignore
+            tokenizer=model.tokenizer,  # type: ignore
+            streaming=True,
+            max_length=cfg.context_size,
+            add_bos_token=cfg.prepend_bos,
+        )
+        # further training of current SAE
+        updateProgDesc(pbar, "Training Part 2", 0.4)
+        sae = LanguageModelSAETrainingRunner(cfg, override_dataset=dataset_2_tokens, override_sae=sae).run()
+        del dataset_2_loader
+
 
     updateProgDesc(pbar, "Saving Model")
 
@@ -160,11 +211,9 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
     pbar.clear()
     pbar.close()
     
-
-
-
-
 if __name__ == "__main__":
+    import warnings
+    warnings.filterwarnings("ignore", category=UserWarning)
     parser = argparse.ArgumentParser(description="Train an SAE")
     parser.add_argument(
         "--config",
