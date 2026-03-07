@@ -62,6 +62,7 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
     dataset_path = config["dataset_path"]
     layer = config["layer"]
     model_name = config["model_name"]
+    k = config["k"]
     
     hook_name = f"blocks.{layer}.hook_resid_post"
     lr_decay_steps = total_training_steps // 5  # 20% of training
@@ -88,6 +89,7 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
             d_sae=expansion_factor  * model.cfg.d_model,  # the width of the SAE. Larger will result in better stats but slower training.
             apply_b_dec_to_input=False,  # We won't apply the decoder weights to the input.
             normalize_activations="expected_average_only_in",
+            k=k,
         )
     # TODO: Update this as needed
     
@@ -121,7 +123,7 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
         lr_warm_up_steps=lr_warm_up_steps,  # this can help avoid too many dead features initially.
         lr_decay_steps=lr_decay_steps,  # this will help us avoid overfitting.
         train_batch_size_tokens=batch_size,
-        context_size=512,  # will control the lenght of the prompts we feed to the model. Larger is better but slower. so for the tutorial we'll use a short one.
+        context_size=512,  # will control the lenght of the prompts we feed to the model. Larger is better but slower.
         # Activation Store Parameters
         n_batches_in_buffer=64,  # controls how many activations we store / shuffle.
         training_tokens=total_training_tokens,  # 100 million tokens is quite a few, but we want to see good stats. Get a coffee, come back.

@@ -24,6 +24,8 @@ TODO
 
 # Model Training
 
+This SAE uses the [BatchTopK implementation]((https://arxiv.org/abs/2412.06410)) 
+
 The training is done using `python train.py`
 
 It has additional optional arguments:
@@ -41,5 +43,6 @@ The following are the parameters that are in `sae_traing_config.json`
 - "batch_size": Size of the batches during training
 - "expansion_factor": How many times larger the dimension of the SAE will be compared to the input
 - "lr_warm_up_steps": Learning rate warm up steps (See `LanguageModelSAERunnerConfig` description)
+- "k": k used in BatchTopK
 - "n_checkpoints": Now many checkpoints will be made during training (can resume training from checkpoint)
 - "dataset_path": Path to Huggingface dataset used for training

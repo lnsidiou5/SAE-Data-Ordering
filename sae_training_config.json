@@ -6,5 +6,6 @@
   "expansion_factor": 8,
   "lr_warm_up_steps": 0,
   "n_checkpoints": 0,
-  "dataset_path": "lucynwang/text_classifier_bert"
+  "dataset_path": "lucynwang/text_classifier_bert",
+  "k": 64
 }
