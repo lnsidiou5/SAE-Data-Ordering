@@ -135,6 +135,7 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
         seed=42,
         n_checkpoints=n_checkpoints,
         checkpoint_path="checkpoints",
+        output_path=None,
         dtype="float32",
     )
 
