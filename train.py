@@ -205,7 +205,7 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
 
     updateProgDesc(pbar, "Saving Model")
 
-    sae.save_model(output_name)
+    sae.save_inference_model(output_name)
 
     updateProgDesc(pbar, "Done")
 
