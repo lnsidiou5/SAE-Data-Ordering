@@ -30,7 +30,6 @@ The training is done using `python train.py`
 
 It has additional optional arguments:
 
-- `--layer` or `-l`: specify the layer of the Transform that the hook will use (default is 3)
 - `--config` or `-c`: file location of the sae training parameters. By default it is `sae_training_config.json`
 - `--output` or `-o`: Specify the name of the output folder where the SAE will be saved. Default is `my_sae`
 
@@ -43,6 +42,8 @@ The following are the parameters that are in `sae_traing_config.json`
 - "batch_size": Size of the batches during training
 - "expansion_factor": How many times larger the dimension of the SAE will be compared to the input
 - "lr_warm_up_steps": Learning rate warm up steps (See `LanguageModelSAERunnerConfig` description)
-- "k": k used in BatchTopK
 - "n_checkpoints": Now many checkpoints will be made during training (can resume training from checkpoint)
-- "dataset_path": Path to Huggingface dataset used for training
+- "k": k used in BatchTopK
+- "dataset_1": Path to first dataset (locally stored). Trained on first
+- "dataset_2": Path to second dataset (locally stored). Trained on after first
+- "mix_datasets": If we want to mix both datasets.

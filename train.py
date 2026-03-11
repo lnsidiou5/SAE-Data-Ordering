@@ -65,7 +65,12 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
     layer = config["layer"]
     model_name = config["model_name"]
     k = config["k"]
-    
+
+    if mix_datasets:
+        total_training_steps *= 2 # double training for mixed
+        print("Mixing Datasets, so training is doubled")
+    else:
+        print(f"Data order: \n>{dataset_1}\n>{dataset_2}")
     hook_name = f"blocks.{layer}.hook_resid_post"
     lr_decay_steps = total_training_steps // 5  # 20% of training
     # l1_warm_up_steps = total_training_steps // 20  # 5% of training
@@ -149,8 +154,8 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
         agg_dataset_loader = agg_dataset_loader.remove_columns("split")
         # mix together
         agg_dataset_loader = agg_dataset_loader.shuffle(seed=42)
-        for i in range(5):
-            print(agg_dataset_loader[i])
+        # for i in range(5):
+        #     print(agg_dataset_loader[i])
         agg_token_dataset = tokenize_and_concatenate(
             dataset=agg_dataset_loader,  # type: ignore
             tokenizer=model.tokenizer,  # type: ignore
