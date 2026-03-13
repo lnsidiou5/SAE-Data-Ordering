@@ -1,0 +1,14 @@
+{
+  "math": {
+    "mse_loss": 0.0022471421143543096
+  },
+  "wiki": {
+    "mse_loss": 0.0009352393293781234
+  },
+  "SAE": {
+    "sae": "math_wiki_sae"
+  },
+  "sequences": {
+    "num": "all"
+  }
+}
