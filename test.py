@@ -36,7 +36,7 @@ def evaluate_dataset(model, sae, token_dataset, hook_name, device, max_batches):
     for i, item in enumerate(tqdm(token_dataset)):
 
         # If we want to stop early and evaluate only a subset of the test data
-        if max_batches and i >= max_batches:
+        if max_batches is not None and i >= max_batches:
             break
 
         tokens = torch.tensor(item["tokens"]).unsqueeze(0).to(device)
@@ -72,10 +72,12 @@ def main():
     parser.add_argument("--model", default="EleutherAI/pythia-14m")
     parser.add_argument("--layer", type=int, default=3)
 
+    # the number of sequences to evaluate (not actually doing real batching)
     parser.add_argument(
         "--max_batches",
         type=int,
-        default=1000
+        default=None,
+        help="Max # of batches to evaluate. Evaluates all if unspecified."
     )
 
     args = parser.parse_args()
