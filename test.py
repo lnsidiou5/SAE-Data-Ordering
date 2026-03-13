@@ -103,12 +103,12 @@ def main():
 
     print("\nEvaluating math dataset")
     math_mse = evaluate_dataset(
-        model, sae, math_tokens, hook_name, device, args.max_batches
+        model, sae, math_tokens, hook_name, device, args.max_seq
     )
 
     print("\nEvaluating wiki dataset")
     wiki_mse  = evaluate_dataset(
-        model, sae, wiki_tokens, hook_name, device, args.max_batches
+        model, sae, wiki_tokens, hook_name, device, args.max_seq
     )
 
     print("\n================ RESULTS ================\n")
