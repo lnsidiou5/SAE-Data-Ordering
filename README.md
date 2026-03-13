@@ -50,30 +50,39 @@ The following are the parameters that are in `sae_traing_config.json`
 
 # Model Testing
 The testing is done through the following command:
+
 `python test.py --sae <insert SAE name here> --math_test <insert the math test split filepath here> --wiki_test <insert the wiki test split filepath here>`
 
 If the test datasets are under the folder `my_dataset`, then the commands are as follows:
 
 For evaluating Math -> Wiki:
+
 `python test.py --sae math_wiki_sae --math_test ./my_dataset/math_test.parquet --wiki_test ./my_dataset/wiki_test.parquet`
 
 For evaluating Wiki -> Math:
+
 `python test.py --sae wiki_math_sae --math_test ./my_dataset/math_test.parquet --wiki_test ./my_dataset/wiki_test.parquet`
 
 For evaluating Mixed:
+
 `python test.py --sae mixed_sae --math_test ./my_dataset/math_test.parquet --wiki_test ./my_dataset/wiki_test.parquet`
 
 Optional arguments are: 
-`--max_seq`: The number of sequences to evaluate. By default, all sequences are evaluated. This arg is useful if you want to evaluate a subset of the test data.
-`--model`: The LLM model. The default is the LLM model we used when training the SAEs.
-`--layer`: The layer of the LLM that we are attaching a hook to. The default is the layer we attached a hook to when training the SAEs.
+
+- `--max_seq`: The number of sequences to evaluate. By default, all sequences are evaluated. This arg is useful if you want to evaluate a subset of the test data.
+- `--model`: The LLM model. The default is the LLM model we used when training the SAEs.
+- `--layer`: The layer of the LLM that we are attaching a hook to. The default is the layer we attached a hook to when training the SAEs.
 
 The results are saved to a json file.
-Math -> Wiki results are saved to: `math_wiki_sae_results.json`
-Wiki -> Math results are saved to: `wiki_math_sae_results.json`
-Mixed results are saved to: `mixed_sae_results.json`
+
+"Math -> Wiki" results are saved to: `math_wiki_sae_results.json`
+
+"Wiki -> Math" results are saved to: `wiki_math_sae_results.json`
+
+"Mixed" results are saved to: `mixed_sae_results.json`
 
 The json output contains the following:
+
 `{
   "math": {
     "mse_loss": <the reconstruction loss calculated for the math test split>
