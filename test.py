@@ -28,7 +28,7 @@ def load_token_dataset(dataset_path, model, context_size=512):
     return token_dataset
 
 
-def evaluate_dataset(model, sae, token_dataset, hook_name, device, max_batches):
+def evaluate_dataset(model, sae, token_dataset, hook_name, device, max_seq):
 
     total_mse = 0
     count = 0
@@ -36,7 +36,7 @@ def evaluate_dataset(model, sae, token_dataset, hook_name, device, max_batches):
     for i, item in enumerate(tqdm(token_dataset)):
 
         # If we want to stop early and evaluate only a subset of the test data
-        if max_batches is not None and i >= max_batches:
+        if max_seq is not None and i >= max_seq:
             break
 
         tokens = torch.tensor(item["tokens"]).unsqueeze(0).to(device)
@@ -72,12 +72,12 @@ def main():
     parser.add_argument("--model", default="EleutherAI/pythia-14m")
     parser.add_argument("--layer", type=int, default=3)
 
-    # the number of sequences to evaluate (not actually doing real batching)
+    # the number of sequences to evaluate 
     parser.add_argument(
-        "--max_batches",
+        "--max_seq",
         type=int,
         default=None,
-        help="Max # of batches to evaluate. Evaluates all if unspecified."
+        help="Max # of sequences to evaluate. Evaluates all if unspecified."
     )
 
     args = parser.parse_args()
@@ -125,9 +125,10 @@ def main():
 
     results = {"math": {"mse_loss": math_mse},
                "wiki": {"mse_loss": wiki_mse},
-               "SAE": {"sae": args.sae}}
+               "SAE": {"sae": args.sae},
+               "sequences":{"num": "all" if args.max_seq is None else args.max_seq}}
     
-    results_path = f"{args.sae}_test_results.json"
+    results_path = f"{args.sae}_results.json"
 
     with open(results_path, "w") as f:
         json.dump(results, f, indent=2)
