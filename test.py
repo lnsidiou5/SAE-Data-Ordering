@@ -28,36 +28,63 @@ def load_token_dataset(dataset_path, model, context_size=512):
     return token_dataset
 
 
-def evaluate_dataset(model, sae, token_dataset, hook_name, device, max_seq):
+def evaluate_dataset(model, sae, token_dataset, hook_name, device, max_seq, batch_size=32):
 
-    total_mse = 0
+    total_mse = torch.tensor(0.0, device=device)
     count = 0
+    batch = []
+    quitEarly = False
+    cached_acts = None
+    # Grab activations at hook.
+    def save_hook(activations, hook):
+        nonlocal cached_acts
+        cached_acts = activations
+        return activations
 
     for i, item in enumerate(tqdm(token_dataset)):
 
         # If we want to stop early and evaluate only a subset of the test data
         if max_seq is not None and i >= max_seq:
-            break
+            # Flag to terminate after completing this batch
+            quitEarly = True
+            if len(batch) == 0: 
+                break
+        else:
+            # add to batch
+            batch.append(item["tokens"])
+        # tokens = torch.tensor(item["tokens"]).unsqueeze(0).to(device)
+        if len(batch) < batch_size and not quitEarly:
+            continue
 
-        tokens = torch.tensor(item["tokens"]).unsqueeze(0).to(device)
+        tokens = torch.stack(batch).to(device)
+        batch = [] #clear batch for next
 
         with torch.no_grad():
 
-            _, cache = model.run_with_cache(tokens)
-
-            activations = cache[hook_name]
+            
+            model.run_with_hooks(
+                tokens,
+                fwd_hooks=[(hook_name, save_hook)]
+            )
+            # verified to be consistent with old code
+            # _, cache = model.run_with_cache(tokens)
+            # activations = cache[hook_name]
+            # assert torch.equal(cached_acts, activations), "Not equal"
+            activations = cached_acts
 
             features = sae.encode(activations)
             recon = sae.decode(features)
 
-            mse = F.mse_loss(recon, activations)
+            mse = F.mse_loss(recon, activations) # gets mse of all dimensions
 
         # Add sequence loss to total loss
-        total_mse += mse.item()
-        count += 1
+        total_mse += mse * activations.shape[0]
+        count += activations.shape[0] #batch size
+        if quitEarly:
+            break
 
     # Average reconstruction loss over all sequences
-    return total_mse / count
+    return (total_mse / count).item(), count
 
 
 def main():
@@ -79,13 +106,18 @@ def main():
         default=None,
         help="Max # of sequences to evaluate. Evaluates all if unspecified."
     )
+    parser.add_argument("--batch-size", "-b",type=int, default=32, 
+                        help="Size of each batch, higher is faster, just limited by GPU memory") 
 
     args = parser.parse_args()
 
-    # To run on gpu for windows:
-    #device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    # To run on gpu for mac:
-    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    # To run on gpu for mac or windows:
+    if torch.cuda.is_available():
+        device = torch.device("cuda")
+    elif torch.backends.mps.is_available():
+        device = torch.device("mps")
+    else:
+        device = torch.device("cpu")
 
     print("Using device:", device)
 
@@ -105,14 +137,16 @@ def main():
     wiki_tokens = load_token_dataset(args.wiki_test, model)
 
     print("\nEvaluating math dataset")
-    math_mse = evaluate_dataset(
-        model, sae, math_tokens, hook_name, device, args.max_seq
+    math_mse, math_count = evaluate_dataset(
+        model, sae, math_tokens, hook_name, device, args.max_seq, args.batch_size
     )
 
     print("\nEvaluating wiki dataset")
-    wiki_mse  = evaluate_dataset(
-        model, sae, wiki_tokens, hook_name, device, args.max_seq
+    wiki_mse, wiki_count = evaluate_dataset(
+        model, sae, wiki_tokens, hook_name, device, args.max_seq, args.batch_size
     )
+    total_c = float(math_count+wiki_count)
+    avg_mse = (math_count / total_c) * math_mse + (math_count / total_c) * math_mse
 
     print("\n================ RESULTS ================\n")
 
@@ -128,6 +162,7 @@ def main():
 
     results = {"math": {"mse_loss": math_mse},
                "wiki": {"mse_loss": wiki_mse},
+               "average": {"mse_loss": avg_mse},
                "SAE": {"sae": args.sae},
                "sequences":{"num": "all" if args.max_seq is None else args.max_seq}}
     

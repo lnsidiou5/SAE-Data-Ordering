@@ -83,7 +83,12 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
             f"Valid model names are:\n{valid_models}"
         )
 
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu") # utils.get_device()
+    if torch.cuda.is_available():
+        device = torch.device("cuda")
+    elif torch.backends.mps.is_available():
+        device = torch.device("mps")
+    else:
+        device = torch.device("cpu")
     print("Using device: ", device)
     pbar = tqdm(total=5, desc="Fetching model") 
 
