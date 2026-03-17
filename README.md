@@ -20,7 +20,7 @@ pip install -r requirements.txt
 ```
 # Downloading & Pre-processing Dataset
 
-TODO
+Loading and preprocessing of datasets is done by `data_load.ipynb`. Due to the size of the dataset files, they are accessible at this [Google Drive Folder](https://drive.google.com/drive/folders/1xKMsVors0cPz4jEQ8vRE-k5bARXjHEga)
 
 # Model Training
 
