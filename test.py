@@ -146,7 +146,7 @@ def main():
         model, sae, wiki_tokens, hook_name, device, args.max_seq, args.batch_size
     )
     total_c = float(math_count+wiki_count)
-    avg_mse = (math_count / total_c) * math_mse + (math_count / total_c) * math_mse
+    avg_mse = (math_count / total_c) * math_mse + (wiki_count / total_c) * wiki_mse
 
     print("\n================ RESULTS ================\n")
 
