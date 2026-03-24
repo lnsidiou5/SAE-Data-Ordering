@@ -1,0 +1,13 @@
+{
+  "model_name": "EleutherAI/pythia-14m",
+  "layer": 3,
+  "total_training_steps": 10000,
+  "batch_size": 4096,
+  "expansion_factor": 8,
+  "lr_warm_up_steps": 0,
+  "n_checkpoints": 0,
+  "k": 32,
+  "dataset_1": "./my_dataset/wiki_train.parquet",
+  "dataset_2": "./my_dataset/math_train.parquet",
+  "mix_datasets": false
+}

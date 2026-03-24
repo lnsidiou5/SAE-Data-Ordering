@@ -5,9 +5,6 @@
   "wiki": {
     "mse_loss": 0.01210970152169466
   },
-  "average": {
-    "mse_loss": 0.0011562115061551823
-  },
   "SAE": {
     "sae": "mixed_sae"
   },
