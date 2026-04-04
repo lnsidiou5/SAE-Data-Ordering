@@ -49,7 +49,7 @@ def updateProgDesc(pbar, desc, amount = 1):
     pbar.set_description(desc)
     pbar.update(amount)
 
-def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
+def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae", r_seed = 42):
 
     with open(config_path, "r") as f:
         config = json.load(f)
@@ -68,6 +68,7 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
 
     if mix_datasets:
         total_training_steps *= 2 # double training for mixed
+        n_checkpoints *= 2 # double checkpoints
         print("Mixing Datasets, so training is doubled")
     else:
         print(f"Data order: \n>{dataset_1}\n>{dataset_2}")
@@ -142,7 +143,7 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
         ),
         # Misc
         device=device,
-        seed=42,
+        seed=r_seed,
         n_checkpoints=n_checkpoints,
         checkpoint_path="checkpoints",
         output_path=None,
@@ -158,9 +159,7 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
         )
         agg_dataset_loader = agg_dataset_loader.remove_columns("split")
         # mix together
-        agg_dataset_loader = agg_dataset_loader.shuffle(seed=42)
-        # for i in range(5):
-        #     print(agg_dataset_loader[i])
+        agg_dataset_loader = agg_dataset_loader.shuffle(seed=r_seed)
         agg_token_dataset = tokenize_and_concatenate(
             dataset=agg_dataset_loader,  # type: ignore
             tokenizer=model.tokenizer,  # type: ignore
@@ -178,7 +177,7 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
             data_files=dataset_1,
             split="train"
         ).remove_columns("split")
-        dataset_1_loader = dataset_1_loader.shuffle(seed=42)
+        dataset_1_loader = dataset_1_loader.shuffle(seed=r_seed)
         # Pre-tokenize to run faster
         dataset_1_tokens = tokenize_and_concatenate(
             dataset=dataset_1_loader,  # type: ignore
@@ -199,7 +198,7 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
             data_files=dataset_2,
             split="train"
         ).remove_columns("split")
-        dataset_2_loader = dataset_2_loader.shuffle(seed=42)
+        dataset_2_loader = dataset_2_loader.shuffle(seed=r_seed)
         dataset_2_tokens = tokenize_and_concatenate(
             dataset=dataset_2_loader,  # type: ignore
             tokenizer=model.tokenizer,  # type: ignore
@@ -240,6 +239,13 @@ if __name__ == "__main__":
         default="my_sae",
         help=f"Output folder name for the sae"
     )
+    parser.add_argument(
+        "--seed",
+        "-s",
+        type=int,
+        default=42,
+        help=f"Random Seed for Initialization"
+    )
 
     args = parser.parse_args()
-    trainSAE(config_path = args.config, output_name = args.output)
+    trainSAE(config_path = args.config, output_name = args.output, r_seed = args.seed)

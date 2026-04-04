@@ -32,6 +32,7 @@ It has additional optional arguments:
 
 - `--config` or `-c`: file location of the sae training parameters. By default it is `sae_training_config.json`
 - `--output` or `-o`: Specify the name of the output folder where the SAE will be saved. Default is `my_sae`
+- `--seed` or `-s`: Specify the seed used for initializing SAE. Default is 42.
 
 ## SAE config parameter descriptions
 
