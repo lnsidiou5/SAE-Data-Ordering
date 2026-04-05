@@ -1,0 +1,17 @@
+{
+  "math": {
+    "mse_loss": 0.01890532858669758
+  },
+  "wiki": {
+    "mse_loss": 0.016418982297182083
+  },
+  "average": {
+    "mse_loss": 0.016521900011005133
+  },
+  "SAE": {
+    "sae": "mixed_sae_16r10"
+  },
+  "sequences": {
+    "num": "all"
+  }
+}

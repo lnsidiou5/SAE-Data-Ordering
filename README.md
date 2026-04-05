@@ -32,7 +32,6 @@ It has additional optional arguments:
 
 - `--config` or `-c`: file location of the sae training parameters. By default it is `sae_training_config.json`
 - `--output` or `-o`: Specify the name of the output folder where the SAE will be saved. Default is `my_sae`
-- `--seed` or `-s`: Specify the seed used for initializing SAE. Default is 42.
 
 ## SAE config parameter descriptions
 
@@ -48,6 +47,14 @@ The following are the parameters that are in `sae_traing_config.json`
 - "dataset_1": Path to first dataset (locally stored). Trained on first
 - "dataset_2": Path to second dataset (locally stored). Trained on after first
 - "mix_datasets": If we want to mix both datasets.
+- "random_seed": Random seed to initialize model parameters with.
+
+## Converting checkpoints to SAE inference models:
+
+Use `python model_chkpt_to_inference.py <checkpoint_path> [--output OUTPUT_DIR]`
+
+- `<checkpoint_path>` is the path to the folder containing the checkpoint information
+- `--output` specifies a location to output the inference model.
 
 # Model Testing
 The testing is done through the following command:

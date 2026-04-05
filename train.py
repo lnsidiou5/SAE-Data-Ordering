@@ -49,7 +49,7 @@ def updateProgDesc(pbar, desc, amount = 1):
     pbar.set_description(desc)
     pbar.update(amount)
 
-def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae", r_seed = 42):
+def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae"):
 
     with open(config_path, "r") as f:
         config = json.load(f)
@@ -65,10 +65,10 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae", r
     layer = config["layer"]
     model_name = config["model_name"]
     k = config["k"]
+    r_seed = config.get("random_seed", 42)
 
     if mix_datasets:
         total_training_steps *= 2 # double training for mixed
-        n_checkpoints *= 2 # double checkpoints
         print("Mixing Datasets, so training is doubled")
     else:
         print(f"Data order: \n>{dataset_1}\n>{dataset_2}")
@@ -118,7 +118,7 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae", r
         # SAE Parameters
         sae=sae_cfg,
         # Training Parameters
-        lr=5e-5,  # lower the better, we'll go fairly high to speed up the tutorial.
+        lr=5e-5,  # lower the better.
         adam_beta1=0.9,  # adam params (default, but once upon a time we experimented with these.)
         adam_beta2=0.999,
         lr_scheduler_name="constant",  # constant learning rate with warmup. Could be better schedules out there.
@@ -145,7 +145,7 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae", r
         device=device,
         seed=r_seed,
         n_checkpoints=n_checkpoints,
-        checkpoint_path="checkpoints",
+        checkpoint_path=f"{output_name}/chkpts",
         output_path=None,
         dtype="float32",
     )
@@ -171,6 +171,7 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae", r
         sae = LanguageModelSAETrainingRunner(cfg, override_dataset=agg_token_dataset).run()
         del agg_dataset_loader
     else:
+        cfg.checkpoint_path = f"{output_name}/chkpts1"
         # train model
         dataset_1_loader = load_dataset(
             "parquet",
@@ -190,8 +191,12 @@ def trainSAE(config_path = "sae_training_config.json", output_name = "my_sae", r
         updateProgDesc(pbar, "Training Part 1", 0.3)
         sae = LanguageModelSAETrainingRunner(cfg, override_dataset=dataset_1_tokens).run()
 
+        sae.save_inference_model(f"{output_name}/midpoint")
+
         del dataset_1_loader # free memory
         updateProgDesc(pbar, "Tokenizing Part 2", 0.3)
+
+        cfg.checkpoint_path = f"{output_name}/chkpts2"
 
         dataset_2_loader = load_dataset(
             "parquet",
@@ -239,13 +244,6 @@ if __name__ == "__main__":
         default="my_sae",
         help=f"Output folder name for the sae"
     )
-    parser.add_argument(
-        "--seed",
-        "-s",
-        type=int,
-        default=42,
-        help=f"Random Seed for Initialization"
-    )
 
     args = parser.parse_args()
-    trainSAE(config_path = args.config, output_name = args.output, r_seed = args.seed)
+    trainSAE(config_path = args.config, output_name = args.output)

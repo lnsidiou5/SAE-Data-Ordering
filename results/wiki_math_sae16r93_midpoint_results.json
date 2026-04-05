@@ -1,0 +1,17 @@
+{
+  "math": {
+    "mse_loss": 0.020354406908154488
+  },
+  "wiki": {
+    "mse_loss": 0.018775105476379395
+  },
+  "average": {
+    "mse_loss": 0.0188404777430991
+  },
+  "SAE": {
+    "sae": "wiki_math_sae_16r93/midpoint"
+  },
+  "sequences": {
+    "num": "all"
+  }
+}
