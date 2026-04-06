@@ -28,13 +28,18 @@ def load_token_dataset(dataset_path, model, context_size=512):
     return token_dataset
 
 
-def evaluate_dataset(model, sae, token_dataset, hook_name, device, max_seq, batch_size=32):
+def evaluate_dataset(model, sae, token_dataset, hook_name, device, max_seq, batch_size=32, save_name=None):
 
     total_mse = torch.tensor(0.0, device=device)
     count = 0
     batch = []
     quitEarly = False
     cached_acts = None
+
+    feature_sum = None
+    feature_nonzero = None
+    token_count = 0
+
     # Grab activations at hook.
     def save_hook(activations, hook):
         nonlocal cached_acts
@@ -77,11 +82,36 @@ def evaluate_dataset(model, sae, token_dataset, hook_name, device, max_seq, batc
 
             mse = F.mse_loss(recon, activations) # gets mse of all dimensions
 
+            # memory-safe feature stats
+            features = features.detach()
+
+            if feature_sum is None:
+                feature_sum = torch.zeros(features.shape[-1], device=device)
+                feature_nonzero = torch.zeros(features.shape[-1], device=device)
+
+            feature_sum += features.sum(dim=(0, 1))
+            feature_nonzero += (features > 0).float().sum(dim=(0, 1))
+
+            token_count += features.shape[0] * features.shape[1]
+
         # Add sequence loss to total loss
         total_mse += mse * activations.shape[0]
         count += activations.shape[0] #batch size
         if quitEarly:
             break
+
+    # final stats
+    mean_act = feature_sum / token_count
+    usage = feature_nonzero / token_count
+    sparsity = 1.0 - usage
+
+    if save_name is not None:
+        torch.save({
+            "mean_act": mean_act.detach().cpu(),
+            "sparsity": sparsity.detach().cpu(),
+            "usage": usage.detach().cpu()
+        }, f"{save_name}_feature_stats.pt")
+
 
     # Average reconstruction loss over all sequences
     return (total_mse / count).item(), count
@@ -110,6 +140,7 @@ def main():
                         help="Size of each batch, higher is faster, just limited by GPU memory") 
 
     args = parser.parse_args()
+    sae_name = args.sae
 
     # To run on gpu for mac or windows:
     if torch.cuda.is_available():
@@ -138,12 +169,12 @@ def main():
 
     print("\nEvaluating math dataset")
     math_mse, math_count = evaluate_dataset(
-        model, sae, math_tokens, hook_name, device, args.max_seq, args.batch_size
+        model, sae, math_tokens, hook_name, device, args.max_seq, args.batch_size, save_name=f"{sae_name}_math"
     )
 
     print("\nEvaluating wiki dataset")
     wiki_mse, wiki_count = evaluate_dataset(
-        model, sae, wiki_tokens, hook_name, device, args.max_seq, args.batch_size
+        model, sae, wiki_tokens, hook_name, device, args.max_seq, args.batch_size, save_name=f"{sae_name}_wiki"
     )
     total_c = float(math_count+wiki_count)
     avg_mse = (math_count / total_c) * math_mse + (wiki_count / total_c) * wiki_mse
@@ -166,7 +197,7 @@ def main():
                "SAE": {"sae": args.sae},
                "sequences":{"num": "all" if args.max_seq is None else args.max_seq}}
     
-    results_path = f"{args.sae}_results.json"
+    results_path = f"{args.sae}_plot_results.json"
 
     with open(results_path, "w") as f:
         json.dump(results, f, indent=2)
